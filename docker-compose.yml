@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  haproxy:
+    image: haproxy:3.3.2-alpine
+    container_name: haproxy-mtls
+    ports:
+      - "443:443"
+      - "8404:8404"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./certs/server_identity.pem:/etc/haproxy/certs/server_identity.pem:ro
+      - ./certs/client_trust.crt:/etc/haproxy/certs/client_trust.crt:ro
+    depends_on:
+      - wso2-apim
+    networks:
+      - pcas-network
+    restart: unless-stopped
+
+  wso2-apim:
+    image: wso2/wso2am:4.5.0
+    container_name: wso2-apim
+    ports:
+      - "9443:9443"
+      - "8280:8280"
+      - "8243:8243"
+    networks:
+      - pcas-network
+    restart: unless-stopped
+
+networks:
+  pcas-network:
+    driver: bridge
