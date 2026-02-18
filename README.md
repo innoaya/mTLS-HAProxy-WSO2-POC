@@ -22,6 +22,83 @@ This POC simulates an end-to-end **mutual TLS (mTLS)** scenario mimicking a Paym
 
 ---
 
+## Certificate Chain
+```mermaid
+flowchart TB
+
+    CA["test_ca.crt<br/>(Mock PayNet Root CA)"]
+
+    SERVER[server.crt<br/>CN=apigw.example.com]
+    CLIENT[client_test.crt<br/>CN=TestClient01]
+
+    SERVER_ID["server_identity.pem<br/>(server.crt + server.key)"]
+    TRUST["client_trust.crt<br/>(contains test_ca.crt)"]
+
+    HAP[HAProxy]
+    CURL["Client (curl/Postman)"]
+
+    %% Signing relationships
+    CA -->|Signs| SERVER
+    CA -->|Signs| CLIENT
+
+    %% Bundles / copies
+    SERVER --> SERVER_ID
+    CA --> TRUST
+
+    %% Runtime usage
+    SERVER_ID --> HAP
+    TRUST --> HAP
+
+    CLIENT --> CURL
+```
+
+## Certificate Exchange Flow
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant H as HAProxy
+    participant CA as test_ca.crt
+
+    Note over H: Loads server_identity.pem<br/>(server.crt + server.key)
+    Note over H: Loads client_trust.crt<br/>(contains test_ca.crt)
+
+    %% -------------------------
+    %% 1️⃣ Server Authentication
+    %% -------------------------
+    C->>H: ClientHello
+    H-->>C: ServerHello
+    H-->>C: Certificate (server.crt)
+
+    Note over C: Validate server.crt<br/>against trusted CA store
+
+    C->>CA: Verify server.crt signature
+    CA-->>C: Valid (signed by test_ca.crt)
+
+    C->>C: Generate PreMasterSecret
+    C->>H: Encrypted PreMasterSecret<br/>(encrypted using server public key)
+
+    H->>H: Decrypt using server.key
+
+    %% -------------------------
+    %% 2️⃣ Client Authentication
+    %% -------------------------
+    H-->>C: CertificateRequest
+
+    C-->>H: client_test.crt
+    Note over H: Validate client_test.crt<br/>using client_trust.crt
+
+    H->>CA: Verify client_test.crt signature
+    CA-->>H: Valid
+
+    C->>H: CertificateVerify<br/>(signed using client_test.key)
+
+    Note over H: Verify signature using<br/>public key in client_test.crt
+
+    Note over H: ssl_c_verify = 0 if success
+
+```
+
 ## Prerequisites
 
 - **Docker Desktop** installed and running on macOS
